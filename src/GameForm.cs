@@ -547,7 +547,7 @@ namespace TreinSnake
             }
         }
 
-        /// <summary>Gestileerd NS-achtig logo: geel bordje met twee tegengestelde pijlen.</summary>
+        /// <summary>Geel bordje met het NS-logo erop.</summary>
         void DrawLogo(Graphics g, PointF c, float size)
         {
             RectangleF r = new RectangleF(c.X - size / 2, c.Y - size / 2, size, size);
@@ -556,28 +556,30 @@ namespace TreinSnake
             using (Brush b = new SolidBrush(NsYellow))
                 FillRounded(g, b, r, size * 0.22f);
 
-            float s = size;
-            float t = s * 0.10f;   // lijndikte
-            using (Pen p = new Pen(NsBlue, t))
-            using (Brush blue = new SolidBrush(NsBlue))
+            // Het NS-logo (blauw, met doorzichtige achtergrond) gecentreerd op het gele bordje.
+            Bitmap img = LogoImage;
+            float lw = size * 0.86f;
+            float lh = lw * img.Height / img.Width;
+            InterpolationMode oldMode = g.InterpolationMode;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(img, c.X - lw / 2, c.Y - lh / 2, lw, lh);
+            g.InterpolationMode = oldMode;
+        }
+
+        static Bitmap logoImage;
+
+        /// <summary>Het NS-logo, ingebakken in de .exe als resource.</summary>
+        static Bitmap LogoImage
+        {
+            get
             {
-                p.StartCap = LineCap.Flat;
-                p.EndCap = LineCap.Flat;
-                p.LineJoin = LineJoin.Round;
-
-                float x1 = c.X - s * 0.30f, x2 = c.X + s * 0.30f;
-                float yTop = c.Y - s * 0.17f, yBot = c.Y + s * 0.17f;
-                float head = s * 0.16f;
-
-                // Bovenste pijl naar rechts, onderste pijl naar links, verbonden door een schuine lijn.
-                g.DrawLine(p, x1 + s * 0.08f, yTop, x2 - head, yTop);
-                g.DrawLine(p, x1 + head, yBot, x2 - s * 0.08f, yBot);
-                g.DrawLine(p, x1 + s * 0.08f, yTop, x2 - s * 0.08f, yBot);
-
-                g.FillPolygon(blue, new PointF[] {
-                    new PointF(x2, yTop), new PointF(x2 - head, yTop - head * 0.75f), new PointF(x2 - head, yTop + head * 0.75f) });
-                g.FillPolygon(blue, new PointF[] {
-                    new PointF(x1, yBot), new PointF(x1 + head, yBot - head * 0.75f), new PointF(x1 + head, yBot + head * 0.75f) });
+                if (logoImage == null)
+                {
+                    using (System.IO.Stream s = typeof(GameForm).Assembly.GetManifestResourceStream("TreinSnake.ns-logo.png"))
+                    using (Bitmap tmp = new Bitmap(s))
+                        logoImage = new Bitmap(tmp);   // kopie, zodat de stream dicht mag
+                }
+                return logoImage;
             }
         }
 

@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 $out = Join-Path $dist 'TreinSnake.exe'
 $src = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter *.cs | ForEach-Object { $_.FullName }
 
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ "/out:$out" /r:System.Windows.Forms.dll /r:System.Drawing.dll $src
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ "/out:$out" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/resource:$(Join-Path $PSScriptRoot 'assets\ns-logo.png'),TreinSnake.ns-logo.png" $src
 if ($LASTEXITCODE -ne 0) { throw "Bouwen mislukt (exitcode $LASTEXITCODE)." }
 
 Write-Host "Klaar: $out"

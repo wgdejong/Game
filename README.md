@@ -26,4 +26,4 @@ Er is niets extra's nodig: de C#-compiler van .NET Framework 4 zit standaard in 
 
 Daarna staat het spel in `dist\TreinSnake.exe`. Dubbelklik erop om te spelen.
 
-Het NS-logo in het spel is een eigen, vereenvoudigde tekening en niet het officiële logo.
+Dit is een fanproject en geen officieel spel van NS. Het NS-logo (`assets/ns-logo.png`) is een handelsmerk van de Nederlandse Spoorwegen.
