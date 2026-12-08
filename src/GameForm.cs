@@ -36,8 +36,10 @@ namespace TreinSnake
         static readonly Color FieldColor = Color.FromArgb(244, 244, 240);
         static readonly Color GridColor = Color.FromArgb(226, 226, 220);
 
+        static readonly Color MarginColor = Color.FromArgb(0, 34, 96);
+
         readonly float scale;
-        readonly int cell;
+        int cell;            // wordt bij elk tekenen opnieuw bepaald uit de venstergrootte
 
         readonly BoardPanel board;
         readonly Label lblTime;
@@ -45,6 +47,8 @@ namespace TreinSnake
         readonly Label lblSpeed;
         readonly TrackBar speedBar;
         readonly Button btnNew;
+        readonly Button btnMusic;
+        readonly Music music = new Music();
 
         readonly Timer gameTimer = new Timer();
         readonly Timer clockTimer = new Timer();
@@ -62,26 +66,44 @@ namespace TreinSnake
         {
             using (Graphics g = CreateGraphics())
                 scale = g.DpiX / 96f;
-            cell = S(26);
+            int topH = S(64);
+            int bottomH = S(30);
+            int minClientW = S(840);
+
+            // Beginformaat: zo groot mogelijk tot 30 px per vakje, maar passend op het scherm.
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            int fitH = (wa.Height - S(60) - topH - bottomH) / Rows;
+            int fitW = (wa.Width - S(40)) / Cols;
+            cell = Math.Max(S(12), Math.Min(S(30), Math.Min(fitH, fitW)));
 
             Text = "Trein Snake";
             AutoScaleMode = AutoScaleMode.None;
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = NsBlue;
             KeyPreview = true;
             Icon = MakeIcon();
 
-            int boardW = Cols * cell;
+            int boardW = Math.Max(Cols * cell, minClientW);
             int boardH = Rows * cell;
-            int topH = S(64);
-            int bottomH = S(30);
             ClientSize = new Size(boardW, topH + boardH + bottomH);
+            // Kleiner dan dit past de bovenbalk niet meer.
+            MinimumSize = new Size(Width - ClientSize.Width + minClientW,
+                                   Height - ClientSize.Height + topH + bottomH + Rows * S(12));
+
+            // --- Speelveld (als eerste toegevoegd, zodat Dock.Fill de restruimte krijgt) ---
+            board = new BoardPanel();
+            board.Dock = DockStyle.Fill;
+            board.BackColor = MarginColor;
+            board.Paint += OnBoardPaint;
+            Controls.Add(board);
 
             // --- Bovenbalk -------------------------------------------------
             Panel top = new Panel();
-            top.SetBounds(0, 0, boardW, topH);
+            top.Dock = DockStyle.Top;
+            top.Height = topH;
+            top.Width = boardW;
             top.BackColor = NsBlue;
             Controls.Add(top);
 
@@ -118,25 +140,36 @@ namespace TreinSnake
             btnNew.BackColor = NsYellow;
             btnNew.ForeColor = NsBlue;
             btnNew.SetBounds(boardW - S(130), S(16), S(116), S(32));
+            btnNew.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnNew.TabStop = false;
             btnNew.Click += delegate { ResetGame(); ActiveControl = null; };
             top.Controls.Add(btnNew);
 
-            // --- Speelveld -------------------------------------------------
-            board = new BoardPanel();
-            board.SetBounds(0, topH, boardW, boardH);
-            board.BackColor = FieldColor;
-            board.Paint += OnBoardPaint;
-            Controls.Add(board);
+            btnMusic = new Button();
+            btnMusic.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            btnMusic.FlatStyle = FlatStyle.Flat;
+            btnMusic.FlatAppearance.BorderColor = NsYellow;
+            btnMusic.FlatAppearance.BorderSize = 2;
+            btnMusic.BackColor = NsBlue;
+            btnMusic.ForeColor = NsYellow;
+            btnMusic.SetBounds(boardW - S(130) - S(140), S(16), S(128), S(32));
+            btnMusic.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnMusic.TabStop = false;
+            btnMusic.Click += delegate { ToggleMusic(); ActiveControl = null; };
+            top.Controls.Add(btnMusic);
 
             // --- Onderbalk met uitleg ----------------------------------------
             Label hint = new Label();
-            hint.Text = "Pijltjes / WASD: sturen    ·    Spatie: pauze    ·    Enter: nieuw spel";
+            hint.Text = "Pijltjes / WASD: sturen    ·    Spatie: pauze    ·    Enter: nieuw spel    ·    M: muziek";
             hint.ForeColor = Color.White;
             hint.Font = new Font("Segoe UI", 9f);
             hint.TextAlign = ContentAlignment.MiddleCenter;
-            hint.SetBounds(0, topH + boardH, boardW, bottomH);
+            hint.Dock = DockStyle.Bottom;
+            hint.Height = bottomH;
             Controls.Add(hint);
+
+            FormClosed += delegate { music.Dispose(); };
+            Shown += delegate { SetMusic(true); };
 
             gameTimer.Tick += delegate { Step(); };
             clockTimer.Interval = 200;
@@ -267,9 +300,10 @@ namespace TreinSnake
             Point last = pendingDirs.Count > 0 ? LastPending() : dir;
             Point wanted = new Point(dx, dy);
             bool reverse = wanted.X == -last.X && wanted.Y == -last.Y;
-            if (wanted == last || reverse) return;
-            if (pendingDirs.Count < 2) pendingDirs.Enqueue(wanted);
+            if (reverse) return;
+            if (wanted != last && pendingDirs.Count < 2) pendingDirs.Enqueue(wanted);
 
+            // Elke pijl (behalve achteruit) laat de trein vertrekken, ook die in de huidige rijrichting.
             if (state == GameState.Ready)
             {
                 state = GameState.Running;
@@ -338,8 +372,29 @@ namespace TreinSnake
                 case Keys.R:
                 case Keys.F2:
                     ResetGame(); return true;
+                case Keys.M:
+                    ToggleMusic(); return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        void ToggleMusic()
+        {
+            SetMusic(!music.IsPlaying);
+        }
+
+        void SetMusic(bool on)
+        {
+            try
+            {
+                if (on) music.Play();
+                else music.Stop();
+            }
+            catch (Exception)
+            {
+                // Geen geluidsapparaat o.i.d.: gewoon zonder muziek verder spelen.
+            }
+            btnMusic.Text = music.IsPlaying ? "♪ Muziek: aan" : "♪ Muziek: uit";
         }
 
         // ================================================================
@@ -350,19 +405,32 @@ namespace TreinSnake
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(FieldColor);
+            g.Clear(MarginColor);
+
+            // Het veld schaalt mee met het venster en blijft gecentreerd.
+            int cw = board.ClientSize.Width, ch = board.ClientSize.Height;
+            cell = Math.Min(cw / Cols, ch / Rows);
+            if (cell < 4) return;   // bijv. geminimaliseerd
+            int fieldW = Cols * cell, fieldH = Rows * cell;
+            int ox = (cw - fieldW) / 2, oy = (ch - fieldH) / 2;
+
+            g.TranslateTransform(ox, oy);
+            using (Brush b = new SolidBrush(FieldColor))
+                g.FillRectangle(b, 0, 0, fieldW, fieldH);
 
             using (Pen gridPen = new Pen(GridColor, 1f))
             {
                 for (int x = 1; x < Cols; x++)
-                    g.DrawLine(gridPen, x * cell, 0, x * cell, Rows * cell);
+                    g.DrawLine(gridPen, x * cell, 0, x * cell, fieldH);
                 for (int y = 1; y < Rows; y++)
-                    g.DrawLine(gridPen, 0, y * cell, Cols * cell, y * cell);
+                    g.DrawLine(gridPen, 0, y * cell, fieldW, y * cell);
             }
 
             DrawLogo(g, CellCenter(logo), cell * 0.86f);
             DrawTrain(g);
-            DrawOverlay(g);
+            g.ResetTransform();
+
+            DrawOverlay(g, new Rectangle(ox, oy, fieldW, fieldH));
         }
 
         PointF CellCenter(Point p)
@@ -513,7 +581,7 @@ namespace TreinSnake
             }
         }
 
-        void DrawOverlay(Graphics g)
+        void DrawOverlay(Graphics g, Rectangle field)
         {
             string title, sub;
             switch (state)
@@ -538,21 +606,22 @@ namespace TreinSnake
                     return;
             }
 
-            float w = S(440), h = S(110);
+            // Alles schaalt mee met de vakjesgrootte, dus ook met het venster.
+            float w = cell * 17f, h = cell * 4.2f;
             // In het bovenste deel, zodat de trein (die in het midden start) zichtbaar blijft.
-            RectangleF box = new RectangleF((board.Width - w) / 2, board.Height * 0.12f, w, h);
+            RectangleF box = new RectangleF(field.X + (field.Width - w) / 2, field.Y + field.Height * 0.12f, w, h);
             using (Brush b = new SolidBrush(Color.FromArgb(235, NsBlue)))
-                FillRounded(g, b, box, S(14));
+                FillRounded(g, b, box, cell * 0.55f);
 
-            using (Font fTitle = new Font("Segoe UI", 20f, FontStyle.Bold))
-            using (Font fSub = new Font("Segoe UI", 10.5f))
+            using (Font fTitle = new Font("Segoe UI", cell * 1.05f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (Font fSub = new Font("Segoe UI", cell * 0.55f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (Brush yellow = new SolidBrush(NsYellow))
             using (StringFormat sf = new StringFormat())
             {
                 sf.Alignment = StringAlignment.Center;
                 sf.LineAlignment = StringAlignment.Center;
-                g.DrawString(title, fTitle, yellow, new RectangleF(box.X, box.Y + S(8), box.Width, h * 0.55f), sf);
-                g.DrawString(sub, fSub, Brushes.White, new RectangleF(box.X, box.Y + h * 0.55f, box.Width, h * 0.38f), sf);
+                g.DrawString(title, fTitle, yellow, new RectangleF(box.X, box.Y + h * 0.06f, box.Width, h * 0.52f), sf);
+                g.DrawString(sub, fSub, Brushes.White, new RectangleF(box.X, box.Y + h * 0.56f, box.Width, h * 0.36f), sf);
             }
         }
 
